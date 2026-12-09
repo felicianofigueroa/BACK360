@@ -4,6 +4,9 @@ import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  // Frontend: permite que index.html (abierto en local o desde otro dominio)
+  // llame a esta API. Sin esto, el navegador bloquea las peticiones por CORS.
+  app.enableCors();
   app.useGlobalPipes(new ValidationPipe({ whitelist: true }));
   const port = Number(process.env.PORT || 3000);
   // Railway: escuchar en 0.0.0.0 para que el proxy alcance la app.
