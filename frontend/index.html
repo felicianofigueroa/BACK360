@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agenda 360 — Reserva</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 min-h-screen">
+<div class="max-w-2xl mx-auto p-4">
+  <header class="bg-slate-900 text-white rounded-xl p-5 mb-4">
+    <h1 class="text-2xl font-bold">Agenda 360</h1>
+    <p class="text-slate-300 text-sm">Reserva tu cita — barberías, estéticas y salones de uñas</p>
+    <p class="text-slate-400 text-xs mt-2">API: <span id="apiBase" class="font-mono">https://back360-production-1f2e52ca.up.railway.app</span> · Tailwind · Decisiones 8 dic: horario A, reporte 1 citas por día, empleado A, privacidad aprobada</p>
+  </header>
+
+  <!-- Paso 1: tipo -->
+  <section class="bg-white rounded-xl p-5 mb-4 shadow">
+    <h2 class="font-bold mb-3">1. Elige el tipo de negocio</h2>
+    <div class="flex gap-2 flex-wrap">
+      <button data-tipo="barberia" class="tipo-btn bg-slate-900 text-white px-4 py-2 rounded-lg">Barbería</button>
+      <button data-tipo="estetica" class="tipo-btn bg-slate-200 px-4 py-2 rounded-lg">Estética</button>
+      <button data-tipo="salon_unas" class="tipo-btn bg-slate-200 px-4 py-2 rounded-lg">Salón de uñas</button>
+    </div>
+    <p id="negociosMsg" class="text-sm text-slate-500 mt-3">Elige un tipo para cargar negocios desde la API.</p>
+    <div id="negociosList" class="mt-3 space-y-2"></div>
+  </section>
+
+  <!-- Paso 2: servicio -->
+  <section class="bg-white rounded-xl p-5 mb-4 shadow">
+    <h2 class="font-bold mb-3">2. Servicio</h2>
+    <p class="text-sm text-slate-500 mb-2">Negocio: <b id="negocioSel">Barbería de ejemplo (id 1)</b></p>
+    <div id="serviciosList" class="space-y-2">
+      <button data-servicio="1" data-precio="150" class="serv-btn w-full text-left border rounded-lg p-3 hover:border-slate-900">Corte de cabello — $150 MXN · 30 min</button>
+    </div>
+    <p class="text-xs text-slate-400 mt-2">Servicio de ejemplo. La API aún devuelve la lista vacía hasta conectar `servicio` a la base.</p>
+  </section>
+
+  <!-- Paso 3: fecha y hora -->
+  <section class="bg-white rounded-xl p-5 mb-4 shadow">
+    <h2 class="font-bold mb-3">3. Día y hora</h2>
+    <label class="text-sm">Fecha <input id="fecha" type="date" value="2026-12-09" class="border rounded-lg px-3 py-2 ml-2"></label>
+    <div id="horas" class="flex gap-2 flex-wrap mt-3"></div>
+    <p class="text-xs text-slate-400 mt-2">Horario A: 09:00–19:00. La cita de ejemplo es el 9 dic 10:00.</p>
+  </section>
+
+  <!-- Paso 4: datos -->
+  <section class="bg-white rounded-xl p-5 mb-4 shadow">
+    <h2 class="font-bold mb-3">4. Tus datos</h2>
+    <input id="nombre" placeholder="Nombre" class="w-full border rounded-lg px-3 py-2 mb-2">
+    <input id="whatsapp" placeholder="WhatsApp" class="w-full border rounded-lg px-3 py-2 mb-3">
+    <label class="flex gap-2 text-sm">
+      <input id="consent" type="checkbox" class="mt-1">
+      <span>Acepto que mis datos (nombre y WhatsApp) se usen para confirmar y recordar mi cita, conforme al aviso de privacidad.</span>
+    </label>
+    <p class="text-xs text-slate-400 mt-2">Sin este check, no se puede confirmar. Aviso versión 2025-11.</p>
+  </section>
+
+  <!-- Paso 5: confirmar -->
+  <section class="bg-white rounded-xl p-5 mb-4 shadow">
+    <h2 class="font-bold mb-3">5. Confirmar</h2>
+    <button id="confirmar" class="bg-slate-900 text-white px-5 py-3 rounded-lg w-full">Confirmar cita</button>
+    <div id="resultado" class="mt-3 text-sm"></div>
+  </section>
+
+  <!-- Panel -->
+  <section class="bg-white rounded-xl p-5 mb-4 shadow">
+    <h2 class="font-bold mb-3">Panel del negocio — cancelar</h2>
+    <p class="text-sm text-slate-500 mb-2">La cita A360-0001 venció el 7 dic 10:00, así que cancelar por API debe dar 400. Es el resultado correcto.</p>
+    <button id="cancelar" class="bg-red-600 text-white px-4 py-2 rounded-lg">Probar cancelar cita 1</button>
+    <div id="cancelarMsg" class="mt-3 text-sm"></div>
+    <button id="reporte" class="bg-slate-200 px-4 py-2 rounded-lg mt-3">Ver reporte día 1 (citas por día)</button>
+    <div id="reporteMsg" class="mt-3 text-sm"></div>
+    <p class="text-xs text-slate-400 mt-2">Reporte: la API aún devuelve `pendiente: elegir 1, 2 o 3`. Ya elegiste el 1, falta implementarlo en el Backend.</p>
+  </section>
+</div>
+
+<script>
+const API = 'https://back360-production-1f2e52ca.up.railway.app';
+let tipo = 'barberia', servicioId = 1, horaSel = '10:00';
+
+// Horas 09:00-19:00
+const horasEl = document.getElementById('horas');
+for (let h = 9; h <= 19; h++) {
+  const t = String(h).padStart(2, '0') + ':00';
+  const b = document.createElement('button');
+  b.textContent = t;
+  b.className = 'px-3 py-2 rounded-lg border ' + (t === horaSel ? 'bg-slate-900 text-white' : 'bg-white');
+  b.onclick = () => { horaSel = t; document.querySelectorAll('#horas button').forEach(x => x.className = 'px-3 py-2 rounded-lg border bg-white'); b.className = 'px-3 py-2 rounded-lg border bg-slate-900 text-white'; };
+  horasEl.appendChild(b);
+}
+
+document.querySelectorAll('.tipo-btn').forEach(b => {
+  b.onclick = async () => {
+    tipo = b.dataset.tipo;
+    document.querySelectorAll('.tipo-btn').forEach(x => x.className = 'tipo-btn bg-slate-200 px-4 py-2 rounded-lg');
+    b.className = 'tipo-btn bg-slate-900 text-white px-4 py-2 rounded-lg';
+    const msg = document.getElementById('negociosMsg');
+    const list = document.getElementById('negociosList');
+    try {
+      const r = await fetch(API + '/negocios?tipo=' + tipo);
+      const d = await r.json();
+      if (d.negocios && d.negocios.length) {
+        msg.textContent = 'Negocios desde la API:';
+        list.innerHTML = d.negocios.map(n => '<div class="border rounded-lg p-3">' + (n.nombre || n.id) + '</div>').join('');
+      } else {
+        msg.textContent = 'La API devolvió lista vacía (negocios aún no conectados a la base). Negocio de ejemplo:';
+        list.innerHTML = '<div class="border rounded-lg p-3"><b>Barbería de ejemplo</b> · id 1 · 09:00–19:00</div>';
+      }
+    } catch (e) {
+      msg.textContent = 'No se pudo cargar la API. Negocio de ejemplo: Barbería de ejemplo (id 1).';
+    }
+  };
+});
+
+document.getElementById('confirmar').onclick = async () => {
+  const res = document.getElementById('resultado');
+  const nombre = document.getElementById('nombre').value.trim();
+  const wa = document.getElementById('whatsapp').value.trim();
+  if (!nombre || !wa) { res.innerHTML = '<p class="text-red-600">Falta nombre o WhatsApp.</p>'; return; }
+  if (!document.getElementById('consent').checked) { res.innerHTML = '<p class="text-red-600">Marca el checkbox de consentimiento para confirmar.</p>'; return; }
+  const fecha = document.getElementById('fecha').value;
+  const body = { negocio_id: 1, servicio_id: servicioId, empleado_id: 1, fecha_hora: fecha + 'T' + horaSel + ':00', cliente_nombre: nombre, cliente_whatsapp: wa, consentimiento: true, aviso_version: '2025-11' };
+  try {
+    const r = await fetch(API + '/citas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json();
+    res.innerHTML = '<p><b>Folio:</b> ' + (d.folio || '-') + '</p><p><b>Estado:</b> ' + (d.estado || '-') + '</p><p><b>Cancelable hasta:</b> ' + (d.cancelable_hasta || '-') + '</p><p class="text-xs text-slate-400 mt-1">Nota: el crear() del Backend aún devuelve el folio fijo A360-0001 sin insertar en la base.</p>';
+  } catch (e) { res.innerHTML = '<p class="text-red-600">Error al conectar con la API.</p>'; }
+};
+
+document.getElementById('cancelar').onclick = async () => {
+  const el = document.getElementById('cancelarMsg');
+  try {
+    const r = await fetch(API + '/citas/1/cancelar', { method: 'POST' });
+    const d = await r.json();
+    el.innerHTML = '<p><b>' + r.status + ':</b> ' + (d.message || d.estado || JSON.stringify(d)) + '</p>';
+  } catch (e) { el.textContent = 'Error al conectar con la API.'; }
+};
+
+document.getElementById('reporte').onclick = async () => {
+  const el = document.getElementById('reporteMsg');
+  try {
+    const r = await fetch(API + '/negocios/1/reportes/dia-1?fecha=2026-12-09');
+    const d = await r.json();
+    el.innerHTML = '<pre class="bg-slate-100 p-2 rounded text-xs">' + JSON.stringify(d, null, 2) + '</pre>';
+  } catch (e) { el.textContent = 'Error al conectar con la API.'; }
+};
+</script>
+</body>
+</html>
