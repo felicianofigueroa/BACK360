@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, NotImplementedException } from '@nestjs/common';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { NegociosService } from './negocios.service';
 
 @Controller('negocios')
@@ -16,13 +16,15 @@ export class NegociosController {
     return this.negocios.detalle(Number(id));
   }
 
-  // TODO pendiente: depende de tu decisión horario A/B.
-  // A: un solo horario en negocio (horario_apertura/cierre).
-  // B: tabla horario por dia_tipo (semana/sábado/domingo) — parche H-B.
+  // Horario A (decisión 8 dic 2026): horario único en `negocio`.
+  // Turnos según la duración del servicio (decisión 9 dic 2026):
+  // servicio_id es obligatorio porque el intervalo depende de él.
   @Get(':id/disponibilidad')
-  disponibilidad(@Param('id') id: string, @Query('fecha') fecha: string) {
-    throw new NotImplementedException(
-      `Disponibilidad pendiente de decisión horario A/B (negocio ${id}, fecha ${fecha})`,
-    );
+  disponibilidad(
+    @Param('id') id: string,
+    @Query('fecha') fecha: string,
+    @Query('servicio_id') servicioId?: string,
+  ) {
+    return this.negocios.disponibilidad(Number(id), fecha, servicioId);
   }
 }
