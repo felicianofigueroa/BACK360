@@ -21,7 +21,7 @@ export class CitasController {
     return this.citas.cancelar(Number(id));
   }
 
-  // TODO pendiente: depende de tu elección de reporte día 1 (1, 2 o 3).
+  // Decisión 8 dic: reporte día 1 = 1, citas por día.
   @Get('negocios/:id/reportes/dia-1')
   reporteDia1(@Param('id') id: string, @Query('fecha') fecha: string) {
     return this.citas.reporteDia1(Number(id), fecha);
