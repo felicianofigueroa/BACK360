@@ -27,8 +27,9 @@ export class CitasService {
     // TODO lunes 30 nov: insertar en `cliente` (con consentimiento_en/aviso_version)
     // y en `cita` con folio único A360-XXXX. El índice único uq_cita_slot
     // (negocio_id, empleado_id, fecha_hora) debe rechazar duplicados con error 1062.
-    // OJO: con empleado_id NULL MySQL no bloquea — pendiente tu decisión A/B/C.
-    // Si eliges B: validar duplicado aquí (negocio + fecha_hora) antes de insertar.
+    // Decisión 8 dic (A: empleado obligatorio donde aplique): sin validación
+    // extra de duplicados en backend ni columna generada. En Básico sigue el
+    // hueco conocido de MySQL con empleado_id NULL en el índice único.
 
     const folio = 'A360-0001'; // TODO: generar folio único real.
 
@@ -89,10 +90,35 @@ export class CitasService {
     );
   }
 
-  reporteDia1(negocioId: number, fecha: string) {
-    // TODO pendiente: depende de tu elección 1/2/3.
-    // Vistas listas en parches-decisiones-lunes.sql (bloque R):
-    // reporte_1_citas_por_dia | reporte_2_ingresos_por_servicio | reporte_3_clientes_frecuentes
-    return { negocio_id: negocioId, fecha, reporte: null, pendiente: 'elegir 1, 2 o 3' };
+  async reporteDia1(negocioId: number, fecha?: string) {
+    // Decisión 8 dic: reporte día 1 = 1, citas por día.
+    // Misma consulta que la vista reporte_1_citas_por_dia en
+    // parches-decisiones-lunes.sql (bloque R). Los candidatos 2 (ingresos
+    // por servicio) y 3 (clientes frecuentes) quedan fuera del día 1.
+    // Si se pasa ?fecha=YYYY-MM-DD, devuelve solo ese día; si no, todos.
+    const qb = this.citasRepo
+      .createQueryBuilder('cita')
+      .select('DATE(cita.fecha_hora)', 'dia')
+      .addSelect('COUNT(*)', 'citas')
+      .where('cita.negocio_id = :negocioId', { negocioId })
+      .groupBy('dia')
+      .orderBy('dia', 'ASC');
+    if (fecha) {
+      qb.andWhere('DATE(cita.fecha_hora) = :fecha', { fecha });
+    }
+    const filas = await qb.getRawMany();
+
+    return {
+      negocio_id: negocioId,
+      fecha: fecha ?? null,
+      reporte: 'citas_por_dia',
+      dias: filas.map((f) => ({
+        dia:
+          f.dia instanceof Date
+            ? f.dia.toISOString().slice(0, 10)
+            : String(f.dia).slice(0, 10),
+        citas: Number(f.citas),
+      })),
+    };
   }
 }
