@@ -84,7 +84,9 @@ export class NegociosService {
     const servicio = await this.serviciosRepo.findOneBy({
       id: servicioIdNum,
     });
-    if (!servicio || servicio.negocio_id !== id) {
+    // Ojo: MySQL devuelve los bigint como texto ("1"), así que hay que
+    // convertir a número antes de comparar con el id numérico.
+    if (!servicio || Number(servicio.negocio_id) !== id) {
       throw new NotFoundException(
         `No existe un servicio con id ${servicioIdNum} para el negocio ${id}.`,
       );
@@ -115,12 +117,13 @@ export class NegociosService {
       where: { negocio_id: id },
     });
     const duracionPorServicio = new Map(
-      serviciosDelNegocio.map((s) => [s.id, s.duracion_min]),
+      serviciosDelNegocio.map((s) => [Number(s.id), s.duracion_min]),
     );
     const ocupados = citas.map((cita) => {
       const inicio = new Date(cita.fecha_hora);
       const inicioMin = inicio.getHours() * 60 + inicio.getMinutes();
-      const dur = duracionPorServicio.get(cita.servicio_id) ?? duracion;
+      const dur =
+        duracionPorServicio.get(Number(cita.servicio_id)) ?? duracion;
       return { inicio: inicioMin, fin: inicioMin + dur };
     });
 
