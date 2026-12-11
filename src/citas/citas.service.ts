@@ -1,8 +1,16 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CrearCitaDto } from './dto/crear-cita.dto';
 import { Cita } from './entities/cita.entity';
+import { Cliente } from './entities/cliente.entity';
+import { Negocio } from '../negocios/entities/negocio.entity';
+import { Servicio } from '../servicios/entities/servicio.entity';
 import { RecordatoriosService } from '../recordatorios/recordatorios.service';
 
 @Injectable()
@@ -10,6 +18,12 @@ export class CitasService {
   constructor(
     @InjectRepository(Cita)
     private readonly citasRepo: Repository<Cita>,
+    @InjectRepository(Cliente)
+    private readonly clientesRepo: Repository<Cliente>,
+    @InjectRepository(Negocio)
+    private readonly negociosRepo: Repository<Negocio>,
+    @InjectRepository(Servicio)
+    private readonly serviciosRepo: Repository<Servicio>,
     private readonly recordatorios: RecordatoriosService,
   ) {}
 
@@ -21,25 +35,133 @@ export class CitasService {
     }
 
     const fecha = new Date(dto.fecha_hora);
+    if (Number.isNaN(fecha.getTime())) {
+      throw new BadRequestException('fecha_hora no es una fecha válida.');
+    }
     // Regla decidida (20 nov): cancelar/reprogramar con 2 días de límite.
     const cancelableHasta = new Date(fecha.getTime() - 2 * 24 * 60 * 60 * 1000);
 
-    // TODO lunes 30 nov: insertar en `cliente` (con consentimiento_en/aviso_version)
-    // y en `cita` con folio único A360-XXXX. El índice único uq_cita_slot
-    // (negocio_id, empleado_id, fecha_hora) debe rechazar duplicados con error 1062.
-    // Decisión 8 dic (A: empleado obligatorio donde aplique): sin validación
-    // extra de duplicados en backend ni columna generada. En Básico sigue el
-    // hueco conocido de MySQL con empleado_id NULL en el índice único.
+    // 1. Negocio y servicio deben existir, y el servicio debe ser de ese negocio.
+    const negocio = await this.negociosRepo.findOneBy({ id: dto.negocio_id });
+    if (!negocio) {
+      throw new NotFoundException(
+        `No existe un negocio con id ${dto.negocio_id}.`,
+      );
+    }
+    const servicio = await this.serviciosRepo.findOneBy({
+      id: dto.servicio_id,
+    });
+    // Ojo: MySQL devuelve los bigint como texto ("1"), así que hay que
+    // convertir a número antes de comparar (mismo caso que disponibilidad).
+    if (!servicio || Number(servicio.negocio_id) !== dto.negocio_id) {
+      throw new NotFoundException(
+        `No existe un servicio con id ${dto.servicio_id} para el negocio ${dto.negocio_id}.`,
+      );
+    }
 
-    const folio = 'A360-0001'; // TODO: generar folio único real.
+    // 2. Empleado, si viene: debe existir en ese negocio. Si no viene,
+    // queda NULL (decisión 8 dic, A: obligatorio donde aplique; el
+    // Frontend de ejemplo siempre manda empleado_id 1).
+    if (dto.empleado_id) {
+      const empleado = await this.citasRepo.query(
+        'SELECT id FROM empleado WHERE id = ? AND negocio_id = ?',
+        [dto.empleado_id, dto.negocio_id],
+      );
+      if (!empleado.length) {
+        throw new NotFoundException(
+          `No existe un empleado con id ${dto.empleado_id} para el negocio ${dto.negocio_id}.`,
+        );
+      }
+    }
+
+    // 3. El horario no debe estar ocupado: ninguna cita pendiente o
+    // confirmada del mismo negocio y empleado (o del negocio, si no hay
+    // empleado) que se cruce con este turno, según la duración del servicio.
+    // Es la misma regla de cruce que disponibilidad (9 dic).
+    const inicioMin = fecha.getHours() * 60 + fecha.getMinutes();
+    const finMin = inicioMin + servicio.duracion_min;
+    const dia = dto.fecha_hora.slice(0, 10);
+    const qb = this.citasRepo
+      .createQueryBuilder('cita')
+      .where('cita.negocio_id = :negocioId', { negocioId: dto.negocio_id })
+      .andWhere('DATE(cita.fecha_hora) = :dia', { dia })
+      .andWhere(`cita.estado IN ('pendiente', 'confirmada')`);
+    if (dto.empleado_id) {
+      qb.andWhere('cita.empleado_id = :empleadoId', {
+        empleadoId: dto.empleado_id,
+      });
+    }
+    const citasDia = await qb.getMany();
+    const serviciosDelNegocio = await this.serviciosRepo.find({
+      where: { negocio_id: dto.negocio_id },
+    });
+    const duracionPorServicio = new Map(
+      serviciosDelNegocio.map((s) => [Number(s.id), s.duracion_min]),
+    );
+    const ocupado = citasDia.some((cita) => {
+      const cInicio = new Date(cita.fecha_hora);
+      const cInicioMin = cInicio.getHours() * 60 + cInicio.getMinutes();
+      const cDur = duracionPorServicio.get(Number(cita.servicio_id)) ?? 30;
+      return inicioMin < cInicioMin + cDur && cInicioMin < finMin;
+    });
+    if (ocupado) {
+      throw new ConflictException(
+        `Ese horario ya está ocupado para el negocio ${dto.negocio_id}.`,
+      );
+    }
+
+    // 4. Cliente: reutilizar por WhatsApp si ya existe (actualizando su
+    // consentimiento), si no crearlo. Así no se duplica en cada reserva.
+    let cliente = await this.clientesRepo.findOneBy({
+      whatsapp: dto.cliente_whatsapp,
+    });
+    if (cliente) {
+      cliente.nombre = dto.cliente_nombre;
+      cliente.consentimiento_en = new Date();
+      cliente.aviso_version = dto.aviso_version;
+      cliente = await this.clientesRepo.save(cliente);
+    } else {
+      cliente = await this.clientesRepo.save({
+        nombre: dto.cliente_nombre,
+        whatsapp: dto.cliente_whatsapp,
+        correo: null,
+        consentimiento_en: new Date(),
+        aviso_version: dto.aviso_version,
+      });
+    }
+
+    // 5. Folio único A360-XXXX, secuencial: el siguiente al folio mayor
+    // que ya existe (la semilla trae A360-0001, así que la siguiente es
+    // A360-0002). El índice único de folio protege contra duplicados.
+    const max = await this.citasRepo
+      .createQueryBuilder('cita')
+      .select('MAX(cita.folio)', 'max')
+      .getRawOne();
+    const ultimo = max?.max ? Number(String(max.max).slice(5)) : 0;
+    const folio = `A360-${String((Number.isNaN(ultimo) ? 0 : ultimo) + 1).padStart(4, '0')}`;
+
+    const cita = await this.citasRepo.save({
+      folio,
+      negocio_id: dto.negocio_id,
+      cliente_id: cliente.id,
+      servicio_id: dto.servicio_id,
+      empleado_id: dto.empleado_id ?? null,
+      fecha_hora: fecha,
+      estado: 'confirmada',
+      cancelable_hasta: cancelableHasta,
+    });
 
     await this.recordatorios.crearParaCita(folio, dto.cliente_whatsapp);
 
     return {
+      id: cita.id,
       folio,
       fecha_hora: dto.fecha_hora,
       cancelable_hasta: cancelableHasta.toISOString(),
       estado: 'confirmada',
+      negocio_id: dto.negocio_id,
+      servicio_id: dto.servicio_id,
+      cliente_id: cliente.id,
     };
   }
 
