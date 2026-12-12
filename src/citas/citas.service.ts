@@ -278,6 +278,97 @@ export class CitasService {
     );
   }
 
+  async reprogramar(id: number, fechaHoraNueva: string) {
+    // Regla decidida (20 nov): cancelar/reprogramar con 2 días de límite.
+    // Cancelar ya era real; reprogramar no existía como endpoint.
+    // Se conserva el mismo folio y el estado 'confirmada': marcarla
+    // 'reprogramada' liberaría el horario, porque disponibilidad y el
+    // chequeo de duplicados solo cuentan 'pendiente'/'confirmada'.
+    const nueva = new Date(fechaHoraNueva);
+    if (!fechaHoraNueva || Number.isNaN(nueva.getTime())) {
+      throw new BadRequestException(
+        'fecha_hora es obligatoria y debe ser una fecha válida.',
+      );
+    }
+    const cita = await this.citasRepo.findOneBy({ id });
+    if (!cita) {
+      throw new NotFoundException(`No existe una cita con id ${id}.`);
+    }
+    if (cita.estado !== 'confirmada') {
+      throw new BadRequestException(
+        `La cita ${cita.folio} ya está en estado '${cita.estado}' y no se puede reprogramar.`,
+      );
+    }
+
+    // El horario nuevo no debe estar ocupado: misma regla de cruce que
+    // crear/disponibilidad, excluyendo esta misma cita.
+    const negocioId = Number(cita.negocio_id);
+    const servicio = await this.serviciosRepo.findOneBy({
+      id: Number(cita.servicio_id),
+    });
+    const duracion = servicio?.duracion_min ?? 30;
+    const inicioMin = nueva.getHours() * 60 + nueva.getMinutes();
+    const finMin = inicioMin + duracion;
+    const dia = fechaHoraNueva.slice(0, 10);
+    const qb = this.citasRepo
+      .createQueryBuilder('cita')
+      .where('cita.negocio_id = :negocioId', { negocioId })
+      .andWhere('DATE(cita.fecha_hora) = :dia', { dia })
+      .andWhere(`cita.estado IN ('pendiente', 'confirmada')`)
+      .andWhere('cita.id != :id', { id });
+    if (cita.empleado_id != null) {
+      qb.andWhere('cita.empleado_id = :empleadoId', {
+        empleadoId: Number(cita.empleado_id),
+      });
+    }
+    const citasDia = await qb.getMany();
+    const serviciosDelNegocio = await this.serviciosRepo.find({
+      where: { negocio_id: negocioId },
+    });
+    const duracionPorServicio = new Map(
+      serviciosDelNegocio.map((s) => [Number(s.id), s.duracion_min]),
+    );
+    const ocupado = citasDia.some((otra) => {
+      const oInicio = new Date(otra.fecha_hora);
+      const oInicioMin = oInicio.getHours() * 60 + oInicio.getMinutes();
+      const oDur = duracionPorServicio.get(Number(otra.servicio_id)) ?? 30;
+      return inicioMin < oInicioMin + oDur && oInicioMin < finMin;
+    });
+    if (ocupado) {
+      throw new ConflictException(
+        `Ese horario ya está ocupado para el negocio ${negocioId}.`,
+      );
+    }
+
+    // UPDATE atómico con el límite, igual que cancelar: NOW() de MySQL
+    // contra el cancelable_hasta actual. 0 filas = límite vencido.
+    const cancelableHasta = new Date(
+      nueva.getTime() - 2 * 24 * 60 * 60 * 1000,
+    );
+    const resultado = await this.citasRepo
+      .createQueryBuilder()
+      .update(Cita)
+      .set({ fecha_hora: nueva, cancelable_hasta: cancelableHasta })
+      .where('id = :id', { id })
+      .andWhere("estado = 'confirmada'")
+      .andWhere('cancelable_hasta IS NOT NULL AND NOW() <= cancelable_hasta')
+      .execute();
+    if (resultado.affected !== 1) {
+      throw new BadRequestException(
+        `Ya venció el límite para reprogramar la cita ${cita.folio} ` +
+          `(cancelable hasta ${cita.cancelable_hasta}). Solo se puede reprogramar con 2 días de anticipación.`,
+      );
+    }
+    return {
+      id,
+      folio: cita.folio,
+      estado: 'confirmada',
+      fecha_hora_anterior: cita.fecha_hora,
+      fecha_hora: fechaHoraNueva,
+      cancelable_hasta: cancelableHasta.toISOString(),
+    };
+  }
+
   async reporteDia1(negocioId: number, fecha?: string) {
     // Decisión 8 dic: reporte día 1 = 1, citas por día.
     // Misma consulta que la vista reporte_1_citas_por_dia en
