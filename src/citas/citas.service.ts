@@ -13,7 +13,7 @@ import { Negocio } from '../negocios/entities/negocio.entity';
 import { Servicio } from '../servicios/entities/servicio.entity';
 import { RecordatoriosService } from '../recordatorios/recordatorios.service';
 
-const FECHA_RE = /^\\d{4}-\\d{2}-\\d{2}$/;
+const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 @Injectable()
 export class CitasService {
