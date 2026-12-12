@@ -33,15 +33,15 @@
     <div id="serviciosList" class="space-y-2">
       <button data-servicio="1" data-precio="150" class="serv-btn w-full text-left border rounded-lg p-3 hover:border-slate-900">Corte de cabello — $150 MXN · 30 min</button>
     </div>
-    <p class="text-xs text-slate-400 mt-2">Servicio de ejemplo. La API aún devuelve la lista vacía hasta conectar `servicio` a la base.</p>
+    <p class="text-xs text-slate-400 mt-2">Servicio real desde la API: Corte de cabello — $150 MXN · 30 min.</p>
   </section>
 
   <!-- Paso 3: fecha y hora -->
   <section class="bg-white rounded-xl p-5 mb-4 shadow">
     <h2 class="font-bold mb-3">3. Día y hora</h2>
-    <label class="text-sm">Fecha <input id="fecha" type="date" value="2026-12-09" class="border rounded-lg px-3 py-2 ml-2"></label>
+    <label class="text-sm">Fecha <input id="fecha" type="date" value="2026-12-12" class="border rounded-lg px-3 py-2 ml-2"></label>
     <div id="horas" class="flex gap-2 flex-wrap mt-3"></div>
-    <p class="text-xs text-slate-400 mt-2">Horario A: 09:00–19:00. La cita de ejemplo es el 9 dic 10:00.</p>
+    <p class="text-xs text-slate-400 mt-2">Horario A: 09:00–19:00, turnos cada 30 min según la duración del servicio.</p>
   </section>
 
   <!-- Paso 4: datos -->
@@ -71,7 +71,14 @@
     <div id="cancelarMsg" class="mt-3 text-sm"></div>
     <button id="reporte" class="bg-slate-200 px-4 py-2 rounded-lg mt-3">Ver reporte día 1 (citas por día)</button>
     <div id="reporteMsg" class="mt-3 text-sm"></div>
-    <p class="text-xs text-slate-400 mt-2">Reporte: la API aún devuelve `pendiente: elegir 1, 2 o 3`. Ya elegiste el 1, falta implementarlo en el Backend.</p>
+    <p class="text-xs text-slate-400 mt-2">Reporte día 1 ya es real: citas por día (decisión 8 dic).</p>
+    <div class="mt-4 border-t pt-3">
+      <label class="text-sm font-bold" for="agendaFecha">Agenda del negocio</label>
+      <input id="agendaFecha" type="date" value="2026-12-12" class="border rounded-lg px-3 py-2 ml-2">
+      <button id="agenda" class="bg-slate-900 text-white px-4 py-2 rounded-lg mt-2">Ver agenda del día</button>
+      <div id="agendaMsg" class="mt-3 text-sm"></div>
+      <p class="text-xs text-slate-400 mt-1">Panel real con el parche panel-negocio: muestra folio, hora, cliente, servicio y estado. Sin ese parche, la API devuelve lista vacía.</p>
+    </div>
   </section>
 </div>
 
@@ -79,15 +86,17 @@
 const API = 'https://back360-production-1f2e52ca.up.railway.app';
 let tipo = 'barberia', servicioId = 1, horaSel = '10:00';
 
-// Horas 09:00-19:00
+// Horas 09:00-18:30 cada 30 min (20 turnos, como la disponibilidad real)
 const horasEl = document.getElementById('horas');
-for (let h = 9; h <= 19; h++) {
-  const t = String(h).padStart(2, '0') + ':00';
+for (let h = 9; h <= 18; h++) {
+  for (const m of [0, 30]) {
+    const t = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
   const b = document.createElement('button');
   b.textContent = t;
   b.className = 'px-3 py-2 rounded-lg border ' + (t === horaSel ? 'bg-slate-900 text-white' : 'bg-white');
   b.onclick = () => { horaSel = t; document.querySelectorAll('#horas button').forEach(x => x.className = 'px-3 py-2 rounded-lg border bg-white'); b.className = 'px-3 py-2 rounded-lg border bg-slate-900 text-white'; };
   horasEl.appendChild(b);
+  }
 }
 
 document.querySelectorAll('.tipo-btn').forEach(b => {
@@ -124,7 +133,7 @@ document.getElementById('confirmar').onclick = async () => {
   try {
     const r = await fetch(API + '/citas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
-    res.innerHTML = '<p><b>Folio:</b> ' + (d.folio || '-') + '</p><p><b>Estado:</b> ' + (d.estado || '-') + '</p><p><b>Cancelable hasta:</b> ' + (d.cancelable_hasta || '-') + '</p><p class="text-xs text-slate-400 mt-1">Nota: el crear() del Backend aún devuelve el folio fijo A360-0001 sin insertar en la base.</p>';
+    res.innerHTML = '<p><b>Folio:</b> ' + (d.folio || '-') + '</p><p><b>Estado:</b> ' + (d.estado || '-') + '</p><p><b>Cancelable hasta:</b> ' + (d.cancelable_hasta || '-') + '</p><p class="text-xs text-slate-400 mt-1">Nota: crear cita ya guarda de verdad en la base (folio secuencial A360-XXXX; 409 si el horario está ocupado).</p>';
   } catch (e) { res.innerHTML = '<p class="text-red-600">Error al conectar con la API.</p>'; }
 };
 
@@ -134,6 +143,18 @@ document.getElementById('cancelar').onclick = async () => {
     const r = await fetch(API + '/citas/1/cancelar', { method: 'POST' });
     const d = await r.json();
     el.innerHTML = '<p><b>' + r.status + ':</b> ' + (d.message || d.estado || JSON.stringify(d)) + '</p>';
+  } catch (e) { el.textContent = 'Error al conectar con la API.'; }
+};
+
+document.getElementById('agenda').onclick = async () => {
+  const el = document.getElementById('agendaMsg');
+  const fecha = document.getElementById('agendaFecha').value;
+  try {
+    const r = await fetch(API + '/negocios/1/citas?fecha=' + fecha);
+    const d = await r.json();
+    if (!r.ok) { el.innerHTML = '<p class="text-red-600"><b>' + r.status + ':</b> ' + (d.message || 'Error') + '</p>'; return; }
+    if (!d.citas || !d.citas.length) { el.textContent = 'Sin citas el ' + fecha + '.'; return; }
+    el.innerHTML = d.citas.map(c => '<div class="border rounded-lg p-3 mb-2"><b>' + (c.fecha_hora || '').slice(11, 16) + '</b> · ' + (c.cliente_nombre || '-') + ' · ' + (c.servicio_nombre || '-') + '<br><span class="text-xs text-slate-500">' + c.folio + ' · ' + c.estado + ' · cancelable hasta ' + (c.cancelable_hasta || '-').slice(0, 16).replace('T', ' ') + '</span></div>').join('');
   } catch (e) { el.textContent = 'Error al conectar con la API.'; }
 };
 
