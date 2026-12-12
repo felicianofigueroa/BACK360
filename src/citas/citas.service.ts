@@ -13,6 +13,8 @@ import { Negocio } from '../negocios/entities/negocio.entity';
 import { Servicio } from '../servicios/entities/servicio.entity';
 import { RecordatoriosService } from '../recordatorios/recordatorios.service';
 
+const FECHA_RE = /^\\d{4}-\\d{2}-\\d{2}$/;
+
 @Injectable()
 export class CitasService {
   constructor(
@@ -165,9 +167,73 @@ export class CitasService {
     };
   }
 
-  listarPorNegocioFecha(negocioId: number, fecha: string) {
-    // TODO: SELECT de `cita` por negocio_id y DATE(fecha_hora) = fecha (panel del negocio).
-    return { negocio_id: negocioId, fecha, citas: [] };
+  async listarPorNegocioFecha(negocioId: number, fecha: string) {
+    // Panel del negocio (arranque-frontend, pantalla 6):
+    // GET /negocios/:id/citas?fecha=YYYY-MM-DD — agenda del día, con
+    // nombre del cliente y del servicio para mostrarla sin otra llamada.
+    // Antes devolvía siempre { citas: [] }; ahora lee de verdad de MySQL.
+    if (!fecha || !FECHA_RE.test(fecha)) {
+      throw new BadRequestException(
+        'fecha es obligatoria con formato YYYY-MM-DD.',
+      );
+    }
+    const negocio = await this.negociosRepo.findOneBy({ id: negocioId });
+    if (!negocio) {
+      throw new NotFoundException(
+        `No existe un negocio con id ${negocioId}.`,
+      );
+    }
+    const citas = await this.citasRepo
+      .createQueryBuilder('cita')
+      .where('cita.negocio_id = :negocioId', { negocioId })
+      .andWhere('DATE(cita.fecha_hora) = :fecha', { fecha })
+      .orderBy('cita.fecha_hora', 'ASC')
+      .getMany();
+    if (!citas.length) {
+      return { negocio_id: negocioId, fecha, citas: [] };
+    }
+    // Nombres para el panel: servicio por id del negocio, cliente por id.
+    // Ojo: MySQL devuelve los bigint como texto ("1"), así que hay que
+    // convertir a número antes de comparar (mismo caso que disponibilidad).
+    const serviciosDelNegocio = await this.serviciosRepo.find({
+      where: { negocio_id: negocioId },
+    });
+    const servicioPorId = new Map(
+      serviciosDelNegocio.map((s) => [Number(s.id), s.nombre]),
+    );
+    const clienteIds = [...new Set(citas.map((c) => Number(c.cliente_id)))];
+    const clientes = await this.clientesRepo
+      .createQueryBuilder('cliente')
+      .where('cliente.id IN (:...clienteIds)', { clienteIds })
+      .getMany();
+    const clientePorId = new Map(
+      clientes.map((c) => [
+        Number(c.id),
+        { nombre: c.nombre, whatsapp: c.whatsapp },
+      ]),
+    );
+    return {
+      negocio_id: negocioId,
+      fecha,
+      citas: citas.map((cita) => {
+        const cliente = clientePorId.get(Number(cita.cliente_id));
+        return {
+          id: Number(cita.id),
+          folio: cita.folio,
+          fecha_hora: cita.fecha_hora,
+          estado: cita.estado,
+          cancelable_hasta: cita.cancelable_hasta,
+          servicio_id: Number(cita.servicio_id),
+          servicio_nombre:
+            servicioPorId.get(Number(cita.servicio_id)) ?? null,
+          cliente_id: Number(cita.cliente_id),
+          cliente_nombre: cliente?.nombre ?? null,
+          cliente_whatsapp: cliente?.whatsapp ?? null,
+          empleado_id:
+            cita.empleado_id == null ? null : Number(cita.empleado_id),
+        };
+      }),
+    };
   }
 
   async cancelar(id: number) {
