@@ -21,6 +21,15 @@ export class CitasController {
     return this.citas.cancelar(Number(id));
   }
 
+  // Regla decidida (20 nov): reprogramar con el mismo límite de 2 días.
+  @Post('citas/:id/reprogramar')
+  reprogramar(
+    @Param('id') id: string,
+    @Body() body: { fecha_hora: string },
+  ) {
+    return this.citas.reprogramar(Number(id), body?.fecha_hora);
+  }
+
   // Decisión 8 dic: reporte día 1 = 1, citas por día.
   @Get('negocios/:id/reportes/dia-1')
   reporteDia1(@Param('id') id: string, @Query('fecha') fecha: string) {
