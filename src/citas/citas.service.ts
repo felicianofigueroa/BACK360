@@ -153,7 +153,14 @@ export class CitasService {
       cancelable_hasta: cancelableHasta,
     });
 
-    await this.recordatorios.crearParaCita(folio, dto.cliente_whatsapp);
+    // Recordatorio por WhatsApp (decisión 20 nov): queda guardado como
+    // 'programado' en la tabla `recordatorio`. Guardarlo no es enviarlo;
+    // el envío automático necesita un proveedor de WhatsApp todavía no
+    // elegido. El mensaje listo para enviar se ve en
+    // GET /citas/:id/recordatorio.
+    const recordatorio = await this.recordatorios.crearParaCita(
+      Number(cita.id),
+    );
 
     return {
       id: cita.id,
@@ -164,6 +171,7 @@ export class CitasService {
       negocio_id: dto.negocio_id,
       servicio_id: dto.servicio_id,
       cliente_id: cliente.id,
+      recordatorio,
     };
   }
 
@@ -252,6 +260,8 @@ export class CitasService {
       .execute();
 
     if (resultado.affected === 1) {
+      // Sin recordatorio pendiente para una cita cancelada.
+      await this.recordatorios.eliminarProgramados(id);
       const cita = await this.citasRepo.findOneBy({ id });
       return {
         id,
@@ -359,6 +369,8 @@ export class CitasService {
           `(cancelable hasta ${cita.cancelable_hasta}). Solo se puede reprogramar con 2 días de anticipación.`,
       );
     }
+    // La fecha nueva también lleva recordatorio programado.
+    const recordatorio = await this.recordatorios.asegurarParaCita(id);
     return {
       id,
       folio: cita.folio,
@@ -366,6 +378,62 @@ export class CitasService {
       fecha_hora_anterior: cita.fecha_hora,
       fecha_hora: fechaHoraNueva,
       cancelable_hasta: cancelableHasta.toISOString(),
+      recordatorio,
+    };
+  }
+
+  async verRecordatorio(id: number) {
+    // GET /citas/:id/recordatorio — el recordatorio guardado, el mensaje
+    // listo y un enlace wa.me que abre WhatsApp con el mensaje escrito
+    // (envío manual del negocio, gratis). El envío automático todavía
+    // no existe: falta elegir proveedor de WhatsApp.
+    const cita = await this.citasRepo.findOneBy({ id });
+    if (!cita) {
+      throw new NotFoundException(`No existe una cita con id ${id}.`);
+    }
+    const [cliente, negocio, servicio, recordatorio] = await Promise.all([
+      this.clientesRepo.findOneBy({ id: Number(cita.cliente_id) }),
+      this.negociosRepo.findOneBy({ id: Number(cita.negocio_id) }),
+      this.serviciosRepo.findOneBy({ id: Number(cita.servicio_id) }),
+      this.recordatorios.ultimoParaCita(id),
+    ]);
+    // fecha_hora es DATETIME sin zona en MySQL; se lee tal cual se guardó.
+    const fechaHora = new Date(cita.fecha_hora).toISOString();
+    const dia = fechaHora.slice(0, 10);
+    const hora = fechaHora.slice(11, 16);
+    const mensaje =
+      `Hola ${cliente?.nombre ?? ''}, te recordamos tu cita ${cita.folio} ` +
+      `en ${negocio?.nombre ?? 'el negocio'} para ` +
+      `${servicio?.nombre ?? 'tu servicio'} el ${dia} a las ${hora}. ` +
+      `Si necesitas cancelar o reprogramar, hazlo con 2 días de anticipación.`;
+    // wa.me necesita el número con código de país, solo dígitos.
+    // Un número mexicano de 10 dígitos lleva 52 enfrente.
+    let digitos = (cliente?.whatsapp ?? '').replace(/\D/g, '');
+    if (digitos.length === 10) {
+      digitos = `52${digitos}`;
+    }
+    return {
+      cita_id: id,
+      folio: cita.folio,
+      estado_cita: cita.estado,
+      recordatorio: recordatorio
+        ? {
+            id: Number(recordatorio.id),
+            canal: recordatorio.canal,
+            estado: recordatorio.estado,
+            enviado_en: recordatorio.enviado_en,
+          }
+        : null,
+      cliente_nombre: cliente?.nombre ?? null,
+      cliente_whatsapp: cliente?.whatsapp ?? null,
+      mensaje,
+      enlace_whatsapp:
+        digitos.length >= 12
+          ? `https://wa.me/${digitos}?text=${encodeURIComponent(mensaje)}`
+          : null,
+      nota:
+        'El enlace abre WhatsApp con el mensaje listo para enviar a mano. ' +
+        'El envío automático aún no está conectado.',
     };
   }
 
