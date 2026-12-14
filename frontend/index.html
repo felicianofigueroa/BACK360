@@ -133,7 +133,21 @@ document.getElementById('confirmar').onclick = async () => {
   try {
     const r = await fetch(API + '/citas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
-    res.innerHTML = '<p><b>Folio:</b> ' + (d.folio || '-') + '</p><p><b>Estado:</b> ' + (d.estado || '-') + '</p><p><b>Cancelable hasta:</b> ' + (d.cancelable_hasta || '-') + '</p><p class="text-xs text-slate-400 mt-1">Nota: crear cita ya guarda de verdad en la base (folio secuencial A360-XXXX; 409 si el horario está ocupado).</p>';
+    if (!r.ok) { res.innerHTML = '<p class="text-red-600"><b>' + r.status + ':</b> ' + (d.message || 'No se pudo crear la cita') + '</p>'; return; }
+    let html = '<p><b>Folio:</b> ' + (d.folio || '-') + '</p><p><b>Estado:</b> ' + (d.estado || '-') + '</p><p><b>Cancelable hasta:</b> ' + (d.cancelable_hasta || '-') + '</p>';
+    if (d.recordatorio) html += '<p><b>Recordatorio WhatsApp:</b> ' + d.recordatorio.estado + ' (guardado, aún no enviado)</p>';
+    html += '<p class="text-xs text-slate-400 mt-1">Nota: crear cita ya guarda de verdad en la base (folio secuencial A360-XXXX; 409 si el horario está ocupado).</p>';
+    res.innerHTML = html;
+    // Enlace wa.me listo para enviar el recordatorio a mano (parche recordatorio-whatsapp).
+    if (d.id) {
+      try {
+        const rr = await fetch(API + '/citas/' + d.id + '/recordatorio');
+        const rd = await rr.json();
+        if (rr.ok && rd.enlace_whatsapp) {
+          res.innerHTML += '<a href="' + rd.enlace_whatsapp + '" target="_blank" rel="noopener" class="inline-block bg-green-600 text-white px-4 py-2 rounded-lg mt-3">Enviar recordatorio por WhatsApp</a><p class="text-xs text-slate-400 mt-1">Abre WhatsApp con el mensaje ya escrito; el envío es a mano, no automático.</p>';
+        }
+      } catch (e) { /* sin parche en vivo todavía: la cita ya quedó creada */ }
+    }
   } catch (e) { res.innerHTML = '<p class="text-red-600">Error al conectar con la API.</p>'; }
 };
 
@@ -154,7 +168,18 @@ document.getElementById('agenda').onclick = async () => {
     const d = await r.json();
     if (!r.ok) { el.innerHTML = '<p class="text-red-600"><b>' + r.status + ':</b> ' + (d.message || 'Error') + '</p>'; return; }
     if (!d.citas || !d.citas.length) { el.textContent = 'Sin citas el ' + fecha + '.'; return; }
-    el.innerHTML = d.citas.map(c => '<div class="border rounded-lg p-3 mb-2"><b>' + (c.fecha_hora || '').slice(11, 16) + '</b> · ' + (c.cliente_nombre || '-') + ' · ' + (c.servicio_nombre || '-') + '<br><span class="text-xs text-slate-500">' + c.folio + ' · ' + c.estado + ' · cancelable hasta ' + (c.cancelable_hasta || '-').slice(0, 16).replace('T', ' ') + '</span></div>').join('');
+    el.innerHTML = d.citas.map(c => '<div class="border rounded-lg p-3 mb-2"><b>' + (c.fecha_hora || '').slice(11, 16) + '</b> · ' + (c.cliente_nombre || '-') + ' · ' + (c.servicio_nombre || '-') + '<br><span class="text-xs text-slate-500">' + c.folio + ' · ' + c.estado + ' · cancelable hasta ' + (c.cancelable_hasta || '-').slice(0, 16).replace('T', ' ') + '</span><br><button data-recordatorio="' + c.id + '" class="bg-green-600 text-white px-3 py-1 rounded-lg mt-2 text-sm">Recordatorio WhatsApp</button> <span class="text-xs" id="rec-' + c.id + '"></span></div>').join('');
+    el.querySelectorAll('[data-recordatorio]').forEach(b => {
+      b.onclick = async () => {
+        const slot = document.getElementById('rec-' + b.dataset.recordatorio);
+        try {
+          const rr = await fetch(API + '/citas/' + b.dataset.recordatorio + '/recordatorio');
+          const rd = await rr.json();
+          if (!rr.ok) { slot.textContent = rr.status + ': ' + (rd.message || 'aún no está el parche en vivo'); return; }
+          slot.innerHTML = (rd.recordatorio ? rd.recordatorio.estado : 'sin recordatorio guardado') + (rd.enlace_whatsapp ? ' · <a class="text-green-700 underline" target="_blank" rel="noopener" href="' + rd.enlace_whatsapp + '">abrir WhatsApp con el mensaje</a>' : '');
+        } catch (e) { slot.textContent = 'Error al conectar con la API.'; }
+      };
+    });
   } catch (e) { el.textContent = 'Error al conectar con la API.'; }
 };
 
