@@ -30,6 +30,13 @@ export class CitasController {
     return this.citas.reprogramar(Number(id), body?.fecha_hora);
   }
 
+  // Recordatorio por WhatsApp (decisión 20 nov): el guardado, el mensaje
+  // listo y el enlace wa.me para enviarlo a mano.
+  @Get('citas/:id/recordatorio')
+  recordatorio(@Param('id') id: string) {
+    return this.citas.verRecordatorio(Number(id));
+  }
+
   // Decisión 8 dic: reporte día 1 = 1, citas por día.
   @Get('negocios/:id/reportes/dia-1')
   reporteDia1(@Param('id') id: string, @Query('fecha') fecha: string) {
