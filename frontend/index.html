@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Agenda 360 — Reserva</title>
+<title>Agenda 360 — Reserva tu cita</title>
 <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-100 min-h-screen">
@@ -11,10 +11,8 @@
   <header class="bg-slate-900 text-white rounded-xl p-5 mb-4">
     <h1 class="text-2xl font-bold">Agenda 360</h1>
     <p class="text-slate-300 text-sm">Reserva tu cita — barberías, estéticas y salones de uñas</p>
-    <p class="text-slate-400 text-xs mt-2">API: <span id="apiBase" class="font-mono">https://back360-production-1f2e52ca.up.railway.app</span> · Tailwind · Decisiones 8 dic: horario A, reporte 1 citas por día, empleado A, privacidad aprobada</p>
   </header>
 
-  <!-- Paso 1: tipo -->
   <section class="bg-white rounded-xl p-5 mb-4 shadow">
     <h2 class="font-bold mb-3">1. Elige el tipo de negocio</h2>
     <div class="flex gap-2 flex-wrap">
@@ -22,174 +20,173 @@
       <button data-tipo="estetica" class="tipo-btn bg-slate-200 px-4 py-2 rounded-lg">Estética</button>
       <button data-tipo="salon_unas" class="tipo-btn bg-slate-200 px-4 py-2 rounded-lg">Salón de uñas</button>
     </div>
-    <p id="negociosMsg" class="text-sm text-slate-500 mt-3">Elige un tipo para cargar negocios desde la API.</p>
+    <p id="negociosMsg" class="text-sm text-slate-500 mt-3">Cargando negocios…</p>
     <div id="negociosList" class="mt-3 space-y-2"></div>
   </section>
 
-  <!-- Paso 2: servicio -->
   <section class="bg-white rounded-xl p-5 mb-4 shadow">
     <h2 class="font-bold mb-3">2. Servicio</h2>
-    <p class="text-sm text-slate-500 mb-2">Negocio: <b id="negocioSel">Barbería de ejemplo (id 1)</b></p>
-    <div id="serviciosList" class="space-y-2">
-      <button data-servicio="1" data-precio="150" class="serv-btn w-full text-left border rounded-lg p-3 hover:border-slate-900">Corte de cabello — $150 MXN · 30 min</button>
-    </div>
-    <p class="text-xs text-slate-400 mt-2">Servicio real desde la API: Corte de cabello — $150 MXN · 30 min.</p>
+    <p class="text-sm text-slate-500 mb-2">Negocio: <b id="negocioSel">—</b></p>
+    <button data-servicio="1" class="w-full text-left border-2 border-slate-900 rounded-lg p-3">Corte de cabello — $150 MXN · 30 min</button>
   </section>
 
-  <!-- Paso 3: fecha y hora -->
   <section class="bg-white rounded-xl p-5 mb-4 shadow">
     <h2 class="font-bold mb-3">3. Día y hora</h2>
-    <label class="text-sm">Fecha <input id="fecha" type="date" value="2026-12-12" class="border rounded-lg px-3 py-2 ml-2"></label>
+    <label class="text-sm">Fecha <input id="fecha" type="date" class="border rounded-lg px-3 py-2 ml-2"></label>
     <div id="horas" class="flex gap-2 flex-wrap mt-3"></div>
-    <p class="text-xs text-slate-400 mt-2">Horario A: 09:00–19:00, turnos cada 30 min según la duración del servicio.</p>
+    <p class="text-xs text-slate-400 mt-2">Horario 09:00–19:00. Si el horario ya está ocupado, te avisamos al confirmar.</p>
   </section>
 
-  <!-- Paso 4: datos -->
   <section class="bg-white rounded-xl p-5 mb-4 shadow">
     <h2 class="font-bold mb-3">4. Tus datos</h2>
-    <input id="nombre" placeholder="Nombre" class="w-full border rounded-lg px-3 py-2 mb-2">
-    <input id="whatsapp" placeholder="WhatsApp" class="w-full border rounded-lg px-3 py-2 mb-3">
+    <input id="nombre" placeholder="Nombre" autocomplete="name" class="w-full border rounded-lg px-3 py-2 mb-2">
+    <input id="whatsapp" placeholder="WhatsApp (10 dígitos)" inputmode="tel" autocomplete="tel" class="w-full border rounded-lg px-3 py-2 mb-3">
     <label class="flex gap-2 text-sm">
       <input id="consent" type="checkbox" class="mt-1">
       <span>Acepto que mis datos (nombre y WhatsApp) se usen para confirmar y recordar mi cita, conforme al aviso de privacidad.</span>
     </label>
-    <p class="text-xs text-slate-400 mt-2">Sin este check, no se puede confirmar. Aviso versión 2025-11.</p>
   </section>
 
-  <!-- Paso 5: confirmar -->
   <section class="bg-white rounded-xl p-5 mb-4 shadow">
     <h2 class="font-bold mb-3">5. Confirmar</h2>
     <button id="confirmar" class="bg-slate-900 text-white px-5 py-3 rounded-lg w-full">Confirmar cita</button>
     <div id="resultado" class="mt-3 text-sm"></div>
   </section>
 
-  <!-- Panel -->
   <section class="bg-white rounded-xl p-5 mb-4 shadow">
-    <h2 class="font-bold mb-3">Panel del negocio — cancelar</h2>
-    <p class="text-sm text-slate-500 mb-2">La cita A360-0001 venció el 7 dic 10:00, así que cancelar por API debe dar 400. Es el resultado correcto.</p>
-    <button id="cancelar" class="bg-red-600 text-white px-4 py-2 rounded-lg">Probar cancelar cita 1</button>
-    <div id="cancelarMsg" class="mt-3 text-sm"></div>
-    <button id="reporte" class="bg-slate-200 px-4 py-2 rounded-lg mt-3">Ver reporte día 1 (citas por día)</button>
-    <div id="reporteMsg" class="mt-3 text-sm"></div>
-    <p class="text-xs text-slate-400 mt-2">Reporte día 1 ya es real: citas por día (decisión 8 dic).</p>
-    <div class="mt-4 border-t pt-3">
-      <label class="text-sm font-bold" for="agendaFecha">Agenda del negocio</label>
-      <input id="agendaFecha" type="date" value="2026-12-12" class="border rounded-lg px-3 py-2 ml-2">
-      <button id="agenda" class="bg-slate-900 text-white px-4 py-2 rounded-lg mt-2">Ver agenda del día</button>
-      <div id="agendaMsg" class="mt-3 text-sm"></div>
-      <p class="text-xs text-slate-400 mt-1">Panel real con el parche panel-negocio: muestra folio, hora, cliente, servicio y estado. Sin ese parche, la API devuelve lista vacía.</p>
+    <h2 class="font-bold mb-3">Panel del negocio</h2>
+    <label class="text-sm">Agenda del día <input id="agendaFecha" type="date" class="border rounded-lg px-3 py-2 ml-2"></label>
+    <div class="flex gap-2 flex-wrap mt-3">
+      <button id="agenda" class="bg-slate-900 text-white px-4 py-2 rounded-lg">Ver agenda</button>
+      <button id="reporte" class="bg-slate-200 px-4 py-2 rounded-lg">Reporte: citas del día</button>
     </div>
+    <div id="agendaMsg" class="mt-3 text-sm"></div>
+    <div id="reporteMsg" class="mt-3 text-sm"></div>
   </section>
 </div>
 
 <script>
 const API = 'https://back360-production-1f2e52ca.up.railway.app';
-let tipo = 'barberia', servicioId = 1, horaSel = '10:00';
+let negocioId = null, servicioId = 1, horaSel = '10:00';
 
-// Horas 09:00-18:30 cada 30 min (20 turnos, como la disponibilidad real)
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hoy = new Date();
+const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+for (const id of ['fecha','agendaFecha']) {
+  const el = document.getElementById(id);
+  el.min = iso(hoy); el.value = iso(hoy);
+}
+
 const horasEl = document.getElementById('horas');
-for (let h = 9; h <= 18; h++) {
-  for (const m of [0, 30]) {
-    const t = String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+for (let h = 9; h <= 18; h++) for (const m of [0,30]) {
+  const t = String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0');
   const b = document.createElement('button');
   b.textContent = t;
   b.className = 'px-3 py-2 rounded-lg border ' + (t === horaSel ? 'bg-slate-900 text-white' : 'bg-white');
-  b.onclick = () => { horaSel = t; document.querySelectorAll('#horas button').forEach(x => x.className = 'px-3 py-2 rounded-lg border bg-white'); b.className = 'px-3 py-2 rounded-lg border bg-slate-900 text-white'; };
+  b.onclick = () => { horaSel = t; horasEl.querySelectorAll('button').forEach(x => x.className = 'px-3 py-2 rounded-lg border bg-white'); b.className = 'px-3 py-2 rounded-lg border bg-slate-900 text-white'; };
   horasEl.appendChild(b);
-  }
 }
 
+async function cargarNegocios(tipo) {
+  const msg = document.getElementById('negociosMsg');
+  const list = document.getElementById('negociosList');
+  negocioId = null;
+  document.getElementById('negocioSel').textContent = '—';
+  msg.textContent = 'Cargando negocios…'; list.innerHTML = '';
+  try {
+    const r = await fetch(API + '/negocios?tipo=' + tipo);
+    const d = await r.json();
+    const negocios = d.negocios || [];
+    if (!negocios.length) { msg.textContent = 'Todavía no hay negocios de este tipo en Agenda 360.'; return; }
+    msg.textContent = 'Elige un negocio:';
+    negocios.forEach((n, i) => {
+      const b = document.createElement('button');
+      b.className = 'w-full text-left border rounded-lg p-3' + (i === 0 ? ' border-2 border-slate-900' : '');
+      b.innerHTML = '<b>' + esc(n.nombre) + '</b>' + (n.direccion ? '<br><span class="text-xs text-slate-500">' + esc(n.direccion) + '</span>' : '');
+      b.onclick = () => {
+        negocioId = Number(n.id);
+        document.getElementById('negocioSel').textContent = n.nombre;
+        list.querySelectorAll('button').forEach(x => x.className = 'w-full text-left border rounded-lg p-3');
+        b.className = 'w-full text-left border-2 border-slate-900 rounded-lg p-3';
+      };
+      list.appendChild(b);
+      if (i === 0) b.onclick();
+    });
+  } catch (e) { msg.textContent = 'No se pudo conectar. Revisa tu internet e inténtalo de nuevo.'; }
+}
 document.querySelectorAll('.tipo-btn').forEach(b => {
-  b.onclick = async () => {
-    tipo = b.dataset.tipo;
+  b.onclick = () => {
     document.querySelectorAll('.tipo-btn').forEach(x => x.className = 'tipo-btn bg-slate-200 px-4 py-2 rounded-lg');
     b.className = 'tipo-btn bg-slate-900 text-white px-4 py-2 rounded-lg';
-    const msg = document.getElementById('negociosMsg');
-    const list = document.getElementById('negociosList');
-    try {
-      const r = await fetch(API + '/negocios?tipo=' + tipo);
-      const d = await r.json();
-      if (d.negocios && d.negocios.length) {
-        msg.textContent = 'Negocios desde la API:';
-        list.innerHTML = d.negocios.map(n => '<div class="border rounded-lg p-3">' + (n.nombre || n.id) + '</div>').join('');
-      } else {
-        msg.textContent = 'La API devolvió lista vacía (negocios aún no conectados a la base). Negocio de ejemplo:';
-        list.innerHTML = '<div class="border rounded-lg p-3"><b>Barbería de ejemplo</b> · id 1 · 09:00–19:00</div>';
-      }
-    } catch (e) {
-      msg.textContent = 'No se pudo cargar la API. Negocio de ejemplo: Barbería de ejemplo (id 1).';
-    }
+    cargarNegocios(b.dataset.tipo);
   };
 });
+cargarNegocios('barberia');
 
 document.getElementById('confirmar').onclick = async () => {
   const res = document.getElementById('resultado');
   const nombre = document.getElementById('nombre').value.trim();
   const wa = document.getElementById('whatsapp').value.trim();
+  if (!negocioId) { res.innerHTML = '<p class="text-red-600">Primero elige un negocio.</p>'; return; }
   if (!nombre || !wa) { res.innerHTML = '<p class="text-red-600">Falta nombre o WhatsApp.</p>'; return; }
-  if (!document.getElementById('consent').checked) { res.innerHTML = '<p class="text-red-600">Marca el checkbox de consentimiento para confirmar.</p>'; return; }
+  if (!document.getElementById('consent').checked) { res.innerHTML = '<p class="text-red-600">Marca la casilla de consentimiento para confirmar.</p>'; return; }
   const fecha = document.getElementById('fecha').value;
-  const body = { negocio_id: 1, servicio_id: servicioId, empleado_id: 1, fecha_hora: fecha + 'T' + horaSel + ':00', cliente_nombre: nombre, cliente_whatsapp: wa, consentimiento: true, aviso_version: '2025-11' };
+  const body = { negocio_id: negocioId, servicio_id: servicioId, empleado_id: 1, fecha_hora: fecha + 'T' + horaSel + ':00', cliente_nombre: nombre, cliente_whatsapp: wa, consentimiento: true, aviso_version: '2025-11' };
+  res.textContent = 'Confirmando…';
   try {
     const r = await fetch(API + '/citas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json();
-    if (!r.ok) { res.innerHTML = '<p class="text-red-600"><b>' + r.status + ':</b> ' + (d.message || 'No se pudo crear la cita') + '</p>'; return; }
-    let html = '<p><b>Folio:</b> ' + (d.folio || '-') + '</p><p><b>Estado:</b> ' + (d.estado || '-') + '</p><p><b>Cancelable hasta:</b> ' + (d.cancelable_hasta || '-') + '</p>';
-    if (d.recordatorio) html += '<p><b>Recordatorio WhatsApp:</b> ' + d.recordatorio.estado + ' (guardado, aún no enviado)</p>';
-    html += '<p class="text-xs text-slate-400 mt-1">Nota: crear cita ya guarda de verdad en la base (folio secuencial A360-XXXX; 409 si el horario está ocupado).</p>';
-    res.innerHTML = html;
-    // Enlace wa.me listo para enviar el recordatorio a mano (parche recordatorio-whatsapp).
+    if (!r.ok) { res.innerHTML = '<p class="text-red-600">' + esc(d.message || 'No se pudo crear la cita. Prueba otro horario.') + '</p>'; return; }
+    res.innerHTML = '<p class="text-green-700 font-bold">¡Cita confirmada!</p><p><b>Folio:</b> ' + esc(d.folio || '-') + '</p><p><b>Fecha y hora:</b> ' + esc(fecha) + ' ' + esc(horaSel) + '</p><p><b>Puedes cancelar o reprogramar hasta:</b> ' + esc((d.cancelable_hasta || '-').slice(0,16).replace('T',' ')) + '</p>';
     if (d.id) {
       try {
         const rr = await fetch(API + '/citas/' + d.id + '/recordatorio');
         const rd = await rr.json();
         if (rr.ok && rd.enlace_whatsapp) {
-          res.innerHTML += '<a href="' + rd.enlace_whatsapp + '" target="_blank" rel="noopener" class="inline-block bg-green-600 text-white px-4 py-2 rounded-lg mt-3">Enviar recordatorio por WhatsApp</a><p class="text-xs text-slate-400 mt-1">Abre WhatsApp con el mensaje ya escrito; el envío es a mano, no automático.</p>';
+          res.innerHTML += '<a href="' + esc(rd.enlace_whatsapp) + '" target="_blank" rel="noopener" class="inline-block bg-green-600 text-white px-4 py-2 rounded-lg mt-3">Enviar recordatorio por WhatsApp</a>';
         }
-      } catch (e) { /* sin parche en vivo todavía: la cita ya quedó creada */ }
+      } catch (e) { /* la cita ya quedó creada */ }
     }
-  } catch (e) { res.innerHTML = '<p class="text-red-600">Error al conectar con la API.</p>'; }
-};
-
-document.getElementById('cancelar').onclick = async () => {
-  const el = document.getElementById('cancelarMsg');
-  try {
-    const r = await fetch(API + '/citas/1/cancelar', { method: 'POST' });
-    const d = await r.json();
-    el.innerHTML = '<p><b>' + r.status + ':</b> ' + (d.message || d.estado || JSON.stringify(d)) + '</p>';
-  } catch (e) { el.textContent = 'Error al conectar con la API.'; }
+  } catch (e) { res.innerHTML = '<p class="text-red-600">Error al conectar. Inténtalo de nuevo.</p>'; }
 };
 
 document.getElementById('agenda').onclick = async () => {
   const el = document.getElementById('agendaMsg');
+  if (!negocioId) { el.textContent = 'Primero elige un negocio.'; return; }
   const fecha = document.getElementById('agendaFecha').value;
+  el.textContent = 'Cargando…';
   try {
-    const r = await fetch(API + '/negocios/1/citas?fecha=' + fecha);
+    const r = await fetch(API + '/negocios/' + negocioId + '/citas?fecha=' + fecha);
     const d = await r.json();
-    if (!r.ok) { el.innerHTML = '<p class="text-red-600"><b>' + r.status + ':</b> ' + (d.message || 'Error') + '</p>'; return; }
+    if (!r.ok) { el.innerHTML = '<p class="text-red-600">' + esc(d.message || 'Error') + '</p>'; return; }
     if (!d.citas || !d.citas.length) { el.textContent = 'Sin citas el ' + fecha + '.'; return; }
-    el.innerHTML = d.citas.map(c => '<div class="border rounded-lg p-3 mb-2"><b>' + (c.fecha_hora || '').slice(11, 16) + '</b> · ' + (c.cliente_nombre || '-') + ' · ' + (c.servicio_nombre || '-') + '<br><span class="text-xs text-slate-500">' + c.folio + ' · ' + c.estado + ' · cancelable hasta ' + (c.cancelable_hasta || '-').slice(0, 16).replace('T', ' ') + '</span><br><button data-recordatorio="' + c.id + '" class="bg-green-600 text-white px-3 py-1 rounded-lg mt-2 text-sm">Recordatorio WhatsApp</button> <span class="text-xs" id="rec-' + c.id + '"></span></div>').join('');
+    el.innerHTML = d.citas.map(c => '<div class="border rounded-lg p-3 mb-2"><b>' + esc((c.fecha_hora || '').slice(11,16)) + '</b> · ' + esc(c.cliente_nombre || '-') + ' · ' + esc(c.servicio_nombre || '-') + '<br><span class="text-xs text-slate-500">' + esc(c.folio) + ' · ' + esc(c.estado) + '</span><br><button data-recordatorio="' + esc(c.id) + '" class="bg-green-600 text-white px-3 py-1 rounded-lg mt-2 text-sm">Recordatorio WhatsApp</button> <span class="text-xs" id="rec-' + esc(c.id) + '"></span></div>').join('');
     el.querySelectorAll('[data-recordatorio]').forEach(b => {
       b.onclick = async () => {
         const slot = document.getElementById('rec-' + b.dataset.recordatorio);
         try {
           const rr = await fetch(API + '/citas/' + b.dataset.recordatorio + '/recordatorio');
           const rd = await rr.json();
-          if (!rr.ok) { slot.textContent = rr.status + ': ' + (rd.message || 'aún no está el parche en vivo'); return; }
-          slot.innerHTML = (rd.recordatorio ? rd.recordatorio.estado : 'sin recordatorio guardado') + (rd.enlace_whatsapp ? ' · <a class="text-green-700 underline" target="_blank" rel="noopener" href="' + rd.enlace_whatsapp + '">abrir WhatsApp con el mensaje</a>' : '');
-        } catch (e) { slot.textContent = 'Error al conectar con la API.'; }
+          if (!rr.ok) { slot.textContent = rd.message || 'Sin recordatorio.'; return; }
+          slot.innerHTML = rd.enlace_whatsapp ? '<a class="text-green-700 underline" target="_blank" rel="noopener" href="' + esc(rd.enlace_whatsapp) + '">abrir WhatsApp con el mensaje listo</a>' : 'sin recordatorio guardado';
+        } catch (e) { slot.textContent = 'Error al conectar.'; }
       };
     });
-  } catch (e) { el.textContent = 'Error al conectar con la API.'; }
+  } catch (e) { el.textContent = 'Error al conectar.'; }
 };
 
 document.getElementById('reporte').onclick = async () => {
   const el = document.getElementById('reporteMsg');
+  if (!negocioId) { el.textContent = 'Primero elige un negocio.'; return; }
+  const fecha = document.getElementById('agendaFecha').value;
   try {
-    const r = await fetch(API + '/negocios/1/reportes/dia-1?fecha=2026-12-09');
+    const r = await fetch(API + '/negocios/' + negocioId + '/reportes/dia-1?fecha=' + fecha);
     const d = await r.json();
-    el.innerHTML = '<pre class="bg-slate-100 p-2 rounded text-xs">' + JSON.stringify(d, null, 2) + '</pre>';
-  } catch (e) { el.textContent = 'Error al conectar con la API.'; }
+    const total = d.total_citas ?? d.total ?? d.citas ?? null;
+    el.innerHTML = total !== null
+      ? '<p><b>Citas el ' + esc(fecha) + ':</b> ' + esc(total) + '</p>'
+      : '<pre class="bg-slate-100 p-2 rounded text-xs">' + esc(JSON.stringify(d, null, 2)) + '</pre>';
+  } catch (e) { el.textContent = 'Error al conectar.'; }
 };
 </script>
 </body>
