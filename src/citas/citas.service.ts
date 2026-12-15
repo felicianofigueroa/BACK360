@@ -61,19 +61,36 @@ export class CitasService {
       );
     }
 
-    // 2. Empleado, si viene: debe existir en ese negocio. Si no viene,
-    // queda NULL (decisión 8 dic, A: obligatorio donde aplique; el
-    // Frontend de ejemplo siempre manda empleado_id 1).
+    // 2. Empleado obligatorio (decisión 8 dic, A). Si viene en el DTO,
+    // debe existir y estar activo en ese negocio. Si no viene, se asigna
+    // el primer empleado activo del negocio elegido: así el frontend ya
+    // no manda un empleado_id fijo (antes mandaba siempre el 1, que solo
+    // existe en la Barbería de ejemplo y rompía la reserva de cualquier
+    // negocio nuevo). Si el negocio no tiene empleados activos, no se
+    // crea la cita.
+    let empleadoId: number;
     if (dto.empleado_id) {
       const empleado = await this.citasRepo.query(
-        'SELECT id FROM empleado WHERE id = ? AND negocio_id = ?',
+        'SELECT id FROM empleado WHERE id = ? AND negocio_id = ? AND activo = TRUE',
         [dto.empleado_id, dto.negocio_id],
       );
       if (!empleado.length) {
         throw new NotFoundException(
-          `No existe un empleado con id ${dto.empleado_id} para el negocio ${dto.negocio_id}.`,
+          `No existe un empleado activo con id ${dto.empleado_id} para el negocio ${dto.negocio_id}.`,
         );
       }
+      empleadoId = Number(empleado[0].id);
+    } else {
+      const empleados = await this.citasRepo.query(
+        'SELECT id FROM empleado WHERE negocio_id = ? AND activo = TRUE ORDER BY id ASC LIMIT 1',
+        [dto.negocio_id],
+      );
+      if (!empleados.length) {
+        throw new BadRequestException(
+          `El negocio ${dto.negocio_id} todavía no tiene empleados activos para tomar la cita.`,
+        );
+      }
+      empleadoId = Number(empleados[0].id);
     }
 
     // 3. El horario no debe estar ocupado: ninguna cita pendiente o
@@ -88,11 +105,7 @@ export class CitasService {
       .where('cita.negocio_id = :negocioId', { negocioId: dto.negocio_id })
       .andWhere('DATE(cita.fecha_hora) = :dia', { dia })
       .andWhere(`cita.estado IN ('pendiente', 'confirmada')`);
-    if (dto.empleado_id) {
-      qb.andWhere('cita.empleado_id = :empleadoId', {
-        empleadoId: dto.empleado_id,
-      });
-    }
+    qb.andWhere('cita.empleado_id = :empleadoId', { empleadoId });
     const citasDia = await qb.getMany();
     const serviciosDelNegocio = await this.serviciosRepo.find({
       where: { negocio_id: dto.negocio_id },
@@ -147,7 +160,7 @@ export class CitasService {
       negocio_id: dto.negocio_id,
       cliente_id: cliente.id,
       servicio_id: dto.servicio_id,
-      empleado_id: dto.empleado_id ?? null,
+      empleado_id: empleadoId,
       fecha_hora: fecha,
       estado: 'confirmada',
       cancelable_hasta: cancelableHasta,
@@ -170,6 +183,7 @@ export class CitasService {
       estado: 'confirmada',
       negocio_id: dto.negocio_id,
       servicio_id: dto.servicio_id,
+      empleado_id: empleadoId,
       cliente_id: cliente.id,
       recordatorio,
     };
