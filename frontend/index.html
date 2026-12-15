@@ -131,7 +131,7 @@ document.getElementById('confirmar').onclick = async () => {
   if (!nombre || !wa) { res.innerHTML = '<p class="text-red-600">Falta nombre o WhatsApp.</p>'; return; }
   if (!document.getElementById('consent').checked) { res.innerHTML = '<p class="text-red-600">Marca la casilla de consentimiento para confirmar.</p>'; return; }
   const fecha = document.getElementById('fecha').value;
-  const body = { negocio_id: negocioId, servicio_id: servicioId, empleado_id: 1, fecha_hora: fecha + 'T' + horaSel + ':00', cliente_nombre: nombre, cliente_whatsapp: wa, consentimiento: true, aviso_version: '2025-11' };
+  const body = { negocio_id: negocioId, servicio_id: servicioId, fecha_hora: fecha + 'T' + horaSel + ':00', cliente_nombre: nombre, cliente_whatsapp: wa, consentimiento: true, aviso_version: '2025-11' };
   res.textContent = 'Confirmando…';
   try {
     const r = await fetch(API + '/citas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
